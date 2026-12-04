@@ -16,6 +16,7 @@
 | 3 | `oae.<clinit>` | резервная регистрация receiver |
 | 4 | `oab.c(Ljava/lang/String;ZLjava/lang/String;)V` (processTts) | не показывает и не озвучивает ответ штатного ассистента |
 | 5 | `oaa.b(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;` | добавляет `ru_RU` в список поддерживаемых языков |
+| 6 | `oae.b(Ljava/lang/String;)V` | добавляет `ru-RU` в список языков распознавания, который Health отправляет часам (тег 0x0b) |
 
 Плюс новый dex `classes50.dex` с классом
 `dev.wristai.tee.WristAiReceiver` (исходник — `patch/src/dev/wristai/tee/WristAiReceiver.java`).
@@ -112,9 +113,24 @@ Huawei показывает AI Voice только для поддерживае�
 const-string v5, "en_GB-es_ES-fr_FR-de_DE-it_IT-ms_MY-pl_PL-ar_SA"
 ```
 
-дополняется до `...-ar_SA-ru_RU`. Дополнительно `WristAiReceiver`
-подменяет `Locale.getDefault()` на `en-GB` при старте процесса
-(отключается через `settings put global wristai_locale_spoof 0`).
+дополняется до `...-ar_SA-ru_RU`.
+
+Второй список — языки распознавания HMS, которые Health шлёт часам тегом
+0x0b (`Loae.b(String)`). В начало метода добавь `",ru-RU"`:
+
+```smali
+new-instance v0, Ljava/lang/StringBuilder;
+invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+const-string v1, ",ru-RU"
+invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+move-result-object p0
+```
+
+Дополнительно `WristAiReceiver` подменяет `Locale.getDefault()` на `en-GB`
+при старте процесса (отключается через
+`settings put global wristai_locale_spoof 0`).
 
 ## Шаг 6. Собрать dex
 
