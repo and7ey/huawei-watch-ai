@@ -1,0 +1,29 @@
+# build artifacts and derived data
+*.apk
+*.aab
+*.dex
+*.idsig
+*.so
+build/
+apk/
+core/vendor/
+patch/build-patch/
+bridge/models/
+**/__pycache__/
+*.pyc
+.DS_Store
+
+# secrets and signing keys
+deepseek_key.txt
+gemini_key.txt
+*.jks
+*.keystore
+core/src/dev/wristai/core/Key.java
+
+# local logs
+*.log
+
+# unrelated local projects and IDE junk
+haptool-src/
+**/.gradle/
+local.properties
