@@ -165,9 +165,21 @@ public class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, 0, 0, dp(16));
 
-        TextView logo = text("W", 19, onAccent, true);
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackground(rounded(accent, dp(14)));
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        int iconId = getResources().getIdentifier(
+                "ic_launcher_bg", "drawable", getPackageName());
+        if (iconId != 0) {
+            logo.setImageResource(iconId);
+        } else {
+            logo.setImageResource(android.R.drawable.ic_btn_speak_now);
+        }
+        logo.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        // Match the launcher icon: the system masks it to a circle.
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        logo.setBackground(round);
+        logo.setClipToOutline(true);
+        logo.setContentDescription("WristAI");
         LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         logoParams.rightMargin = dp(14);
         row.addView(logo, logoParams);
@@ -812,6 +824,7 @@ public class MainActivity extends Activity {
             setFocusable(true);
             setContentDescription("Озвучивать ответы");
             thumb = new View(MainActivity.this);
+            thumb.setElevation(dp(2));
             addView(thumb, thumbParams());
             setOnClickListener(v -> {
                 this.checked = !this.checked;
@@ -837,14 +850,14 @@ public class MainActivity extends Activity {
 
         private android.widget.FrameLayout.LayoutParams thumbParams() {
             android.widget.FrameLayout.LayoutParams params = new android.widget.FrameLayout.LayoutParams(
-                    dp(28), dp(28));
-            params.leftMargin = checked ? dp(28) : dp(4);
-            params.topMargin = dp(4);
+                    dp(26), dp(26));
+            params.leftMargin = checked ? dp(23) : dp(3);
+            params.topMargin = dp(3);
             return params;
         }
 
         private void render() {
-            setBackground(rounded(checked ? accent : surfaceVariant, dp(18),
+            setBackground(rounded(checked ? accent : surfaceVariant, dp(16),
                     checked ? 0 : outline));
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
