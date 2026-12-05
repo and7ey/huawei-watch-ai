@@ -70,6 +70,58 @@ final class Tts {
     }
 
     boolean speak(Context ctx, String text) {
+        if ("alice".equals(Prefs.voiceProvider(ctx))) {
+            if (speakAlice(ctx, text)) {
+                return true;
+            }
+            Log.w(TAG, "alice voice failed, falling back to on-device TTS");
+        }
+        return speakAndroid(ctx, text);
+    }
+
+    /**
+     * Voices arbitrary text (DeepSeek answer or Alice answer) with Alice's TTS.
+     * The protocol returns Ogg/Opus 48 kHz; we decode it to PCM so it can go
+     * through the same SCO path as the on-device TTS.
+     */
+    private boolean speakAlice(Context ctx, String text) {
+        try {
+            java.util.List<String> parts = dev.wristai.core.alice.AliceSession
+                    .splitForSpeech(text, 700);
+            if (parts.isEmpty()) {
+                return false;
+            }
+            java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+            int rate = 48000;
+            int channels = 1;
+            int index = 0;
+            for (String part : parts) {
+                long started = System.currentTimeMillis();
+                byte[] ogg = Alice.tts(ctx, part, Prefs.aliceVoice(ctx));
+                java.io.File file = new java.io.File(ctx.getCacheDir(), "alice_" + (index++) + ".ogg");
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                    out.write(ogg);
+                }
+                OggDecoder.Pcm pcm = OggDecoder.decode(file);
+                rate = pcm.sampleRate;
+                channels = pcm.channels;
+                all.write(pcm.data);
+                Log.i(TAG, "alice tts chunk " + ogg.length + " bytes in "
+                        + (System.currentTimeMillis() - started) + " ms");
+            }
+            byte[] pcm = all.toByteArray();
+            Log.i(TAG, "alice tts pcm " + pcm.length + " bytes " + rate + " Hz ch=" + channels);
+            if (HelperPlayer.play(pcm, rate, channels)) {
+                return true;
+            }
+            return ScoPlayer.play(ctx, pcm, rate, channels);
+        } catch (Throwable t) {
+            Log.w(TAG, "alice tts failed: " + t);
+            return false;
+        }
+    }
+
+    private boolean speakAndroid(Context ctx, String text) {
         init(ctx);
         synchronized (lock) {
             if (!ready || engine == null) {

@@ -13,7 +13,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
-/** DeepSeek chat completion, called straight from the phone. */
+/** Answer source: DeepSeek chat completion or Alice (uniproxy). */
 final class Llm {
     private static final String TAG = "WristAICore";
     private static final String URL = "https://api.deepseek.com/chat/completions";
@@ -26,6 +26,25 @@ final class Llm {
     }
 
     static String ask(android.content.Context ctx, String question) throws Exception {
+        if ("alice".equals(Prefs.llm(ctx))) {
+            try {
+                String reply = Alice.ask(ctx, question);
+                if (!reply.isEmpty()) {
+                    Log.i(TAG, "alice answer: " + reply);
+                    return reply;
+                }
+            } catch (Exception exc) {
+                Log.w(TAG, "alice failed: " + exc);
+                if (Prefs.deepseek(ctx).isEmpty()) {
+                    throw exc;
+                }
+                Log.i(TAG, "falling back to deepseek");
+            }
+        }
+        return deepseek(ctx, question);
+    }
+
+    private static String deepseek(android.content.Context ctx, String question) throws Exception {
         String key = Prefs.deepseek(ctx);
         if (key.isEmpty()) {
             throw new IllegalStateException("не задан ключ DeepSeek: откройте WristAI и вставьте ключ");

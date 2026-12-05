@@ -206,9 +206,10 @@ public class CoreService extends Service {
     }
 
     private void answer(byte[] pcm) {
+        String asr = "";
         try {
             long started = System.currentTimeMillis();
-            String asr = stt.transcribe(pcm);
+            asr = stt.transcribe(pcm);
             Log.i(TAG, "stt " + (System.currentTimeMillis() - started) + " ms: " + asr);
             if (asr.isEmpty()) {
                 return;
@@ -228,7 +229,10 @@ public class CoreService extends Service {
             }
         } catch (Throwable t) {
             Log.e(TAG, "answer failed", t);
-            update("ошибка: " + t);
+            String message = "Не удалось получить ответ: " + t.getMessage();
+            update(message);
+            // Never leave the watch with an empty/suppressed answer.
+            Injector.inject(this, asr, message);
         }
     }
 

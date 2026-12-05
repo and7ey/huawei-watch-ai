@@ -2,24 +2,30 @@ package dev.wristai.core;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Control screen: DeepSeek key, voice on/off, start/stop. */
+/** Control screen: answer source, DeepSeek key / Yandex login, voice choice. */
 public class MainActivity extends Activity {
     private TextView status;
     private EditText keyField;
-    private CheckBox voice;
+    private CheckBox voiceEnabled;
+    private RadioGroup llmGroup;
+    private RadioGroup voiceGroup;
+    private TextView aliceStatus;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,8 +43,25 @@ public class MainActivity extends Activity {
 
         status = new TextView(this);
         status.setTextSize(15);
-        status.setPadding(0, pad / 2, 0, pad);
+        status.setPadding(0, pad / 2, 0, pad / 2);
         root.addView(status);
+
+        // ---------------------------------------------------------- answer source
+        root.addView(section("Кто отвечает"));
+
+        llmGroup = new RadioGroup(this);
+        llmGroup.setOrientation(RadioGroup.HORIZONTAL);
+        RadioButton deepseek = radio("DeepSeek");
+        RadioButton alice = radio("Алиса");
+        llmGroup.addView(deepseek);
+        llmGroup.addView(alice);
+        root.addView(llmGroup);
+        boolean isAlice = "alice".equals(Prefs.llm(this));
+        (isAlice ? alice : deepseek).setChecked(true);
+        llmGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            Prefs.setLlm(this, checkedId == alice.getId() ? "alice" : "deepseek");
+            updateStatus();
+        });
 
         TextView keyLabel = new TextView(this);
         keyLabel.setText("Ключ DeepSeek (platform.deepseek.com → API keys):");
@@ -51,67 +74,163 @@ public class MainActivity extends Activity {
         keyField.setText(Prefs.deepseek(this));
         root.addView(keyField);
 
-        Button save = new Button(this);
-        save.setText("Сохранить ключ");
-        save.setOnClickListener(v -> {
+        Button saveKey = new Button(this);
+        saveKey.setText("Сохранить ключ");
+        saveKey.setOnClickListener(v -> {
             Prefs.setDeepseek(this, keyField.getText().toString());
-            status.setText("Ключ сохранён (" + mask(Prefs.deepseek(this)) + ")");
+            updateStatus();
         });
-        root.addView(save);
+        root.addView(saveKey);
 
-        voice = new CheckBox(this);
-        voice.setText("Озвучивать ответ на часах");
-        voice.setChecked(Prefs.voiceEnabled(this));
-        voice.setOnCheckedChangeListener((v, checked) -> {
+        // ---------------------------------------------------------- Alice login
+        root.addView(section("Аккаунт Яндекса (для Алисы)"));
+        aliceStatus = new TextView(this);
+        root.addView(aliceStatus);
+        updateAliceStatus();
+
+        LinearLayout aliceButtons = new LinearLayout(this);
+        aliceButtons.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button login = new Button(this);
+        login.setText("Войти в Яндекс");
+        login.setOnClickListener(v -> startAliceLogin());
+        aliceButtons.addView(login);
+
+        Button logout = new Button(this);
+        logout.setText("Выйти");
+        logout.setOnClickListener(v -> {
+            Prefs.setAliceToken(this, "");
+            Alice.reset();
+            updateAliceStatus();
+        });
+        aliceButtons.addView(logout);
+        root.addView(aliceButtons);
+
+        TextView aliceHint = new TextView(this);
+        aliceHint.setTextSize(12);
+        aliceHint.setText("Можно не входить: Алиса работает анонимно. "
+                + "Вход нужен для персональных ответов и истории.");
+        root.addView(aliceHint);
+
+        // ---------------------------------------------------------------- voice
+        root.addView(section("Голос"));
+
+        voiceEnabled = new CheckBox(this);
+        voiceEnabled.setText("Озвучивать ответ на часах");
+        voiceEnabled.setChecked(Prefs.voiceEnabled(this));
+        voiceEnabled.setOnCheckedChangeListener((v, checked) -> {
             Prefs.setVoiceEnabled(this, checked);
-            status.setText(checked ? "Голос включён" : "Только текст");
+            updateStatus();
         });
-        root.addView(voice);
+        root.addView(voiceEnabled);
 
+        voiceGroup = new RadioGroup(this);
+        voiceGroup.setOrientation(RadioGroup.HORIZONTAL);
+        RadioButton ourVoice = radio("Наш голос");
+        RadioButton aliceVoice = radio("Голос Алисы");
+        voiceGroup.addView(ourVoice);
+        voiceGroup.addView(aliceVoice);
+        root.addView(voiceGroup);
+        boolean aliceVoiceOn = "alice".equals(Prefs.voiceProvider(this));
+        (aliceVoiceOn ? aliceVoice : ourVoice).setChecked(true);
+        voiceGroup.setOnCheckedChangeListener((group, checkedId) ->
+                Prefs.setVoiceProvider(this, checkedId == aliceVoice.getId() ? "alice" : "android"));
+
+        TextView voiceHint = new TextView(this);
+        voiceHint.setTextSize(12);
+        voiceHint.setText("Голос Алисы можно включить и для ответов DeepSeek. "
+                + "Для звука нужен демон (см. USER-GUIDE).");
+        root.addView(voiceHint);
+
+        // --------------------------------------------------------------- service
         Button start = new Button(this);
         start.setText("Запустить");
         start.setOnClickListener(v -> {
             requestPermissions();
             CoreService.start(this);
-            status.setText("WristAI запущен; голосовой демон: "
-                    + (HelperPlayer.available() ? "найден" : "не найден (только текст)"));
+            updateStatus();
         });
         root.addView(start);
 
         Button stop = new Button(this);
         stop.setText("Остановить");
         stop.setOnClickListener(v -> {
-            stopService(new android.content.Intent(this, CoreService.class));
+            stopService(new Intent(this, CoreService.class));
             status.setText("WristAI остановлен");
         });
         root.addView(stop);
-
-        TextView hint = new TextView(this);
-        hint.setTextSize(13);
-        hint.setPadding(0, pad, 0, 0);
-        hint.setText("Для голоса нужен привилегированный демон (см. docs/USER-GUIDE.md). "
-                + "Без него ответы приходят текстом.");
-        root.addView(hint);
-        root.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
 
         requestPermissions();
-        // The activity is the entry point for the launcher and for adb; a
-        // foreground service cannot be started from the shell if not exported.
         CoreService.start(this);
-        status.setText("WristAI запущен; голосовой демон: "
-                + (HelperPlayer.available() ? "найден" : "не найден (только текст)"));
+        updateStatus();
     }
 
-    private static String mask(String key) {
-        if (key == null || key.length() < 8) {
-            return "не задан";
-        }
-        return key.substring(0, 4) + "…" + key.substring(key.length() - 4);
+    private void updateStatus() {
+        status.setText("Мозг: " + ("alice".equals(Prefs.llm(this)) ? "Алиса" : "DeepSeek")
+                + " · голос: " + (Prefs.voiceEnabled(this)
+                ? ("alice".equals(Prefs.voiceProvider(this)) ? "Алиса" : "наш") : "выкл")
+                + " · демон: " + (HelperPlayer.available() ? "найден" : "нет (только текст)"));
+    }
+
+    private void updateAliceStatus() {
+        String token = Prefs.aliceToken(this);
+        aliceStatus.setText(token.isEmpty()
+                ? "Статус: анонимно (без входа)"
+                : "Статус: вход выполнен (токен " + token.substring(0, Math.min(4, token.length())) + "…)");
+    }
+
+    /** Passport magic-code login: open the link, poll until confirmed, save token. */
+    private void startAliceLogin() {
+        aliceStatus.setText("Открываю Яндекс…");
+        new Thread(() -> {
+            try {
+                String userAgent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                        + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36";
+                dev.wristai.core.alice.PassportLogin login =
+                        new dev.wristai.core.alice.PassportLogin(userAgent);
+                String link = login.start();
+                runOnUiThread(() -> {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+                    aliceStatus.setText("Подтверди вход в браузере и вернись в WristAI…");
+                });
+                for (int i = 0; i < 90; i++) {
+                    Thread.sleep(2000);
+                    String token = login.poll();
+                    if (token != null && !token.isEmpty()) {
+                        Prefs.setAliceToken(this, token);
+                        Alice.reset();
+                        runOnUiThread(() -> {
+                            updateAliceStatus();
+                            updateStatus();
+                        });
+                        return;
+                    }
+                }
+                runOnUiThread(() -> aliceStatus.setText("Вход не подтверждён"));
+            } catch (Throwable t) {
+                runOnUiThread(() -> aliceStatus.setText("Ошибка входа: " + t));
+            }
+        }, "alice-login").start();
+    }
+
+    private TextView section(String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(18);
+        view.setPadding(0, (int) (16 * getResources().getDisplayMetrics().density), 0, 4);
+        return view;
+    }
+
+    private RadioButton radio(String text) {
+        RadioButton button = new RadioButton(this);
+        button.setText(text);
+        button.setId(android.view.View.generateViewId());
+        button.setGravity(Gravity.CENTER_VERTICAL);
+        return button;
     }
 
     private void requestPermissions() {
