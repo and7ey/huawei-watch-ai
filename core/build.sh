@@ -46,10 +46,18 @@ javac -source 8 -target 8 -nowarn \
     build/ours.jar "$JAR_VOSK" "$JAR_JNA"
 
 # --- package ----------------------------------------------------------------
+RES_ARGS=()
+if [[ -d res ]]; then
+    "$BT/aapt2" compile --dir res -o build/res.zip
+    RES_ARGS=(-R build/res.zip)
+fi
+
 "$BT/aapt2" link -o build/apk/base.apk \
     --manifest AndroidManifest.xml \
     -I "$AJ" \
     -A build/assets \
+    "${RES_ARGS[@]}" \
+    --auto-add-overlay \
     --min-sdk-version 26 --target-sdk-version 35
 
 cp build/dex/classes.dex build/apk/

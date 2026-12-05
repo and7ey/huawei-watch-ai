@@ -50,11 +50,18 @@ public class CoreService extends Service {
     private final Stt stt = new Stt();
     private final Tts tts = new Tts();
     private volatile boolean running;
+    private static volatile boolean alive;
     private PowerManager.WakeLock wakeLock;
+
+    /** True while the foreground service is alive (used by the UI). */
+    public static boolean isRunning() {
+        return alive;
+    }
 
     @Override
     public void onCreate() {
         super.onCreate();
+        alive = true;
         startForeground(NOTIFICATION_ID, notification("запуск"));
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null) {
@@ -90,6 +97,7 @@ public class CoreService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        alive = false;
         if (wakeLock != null) {
             wakeLock.release();
         }

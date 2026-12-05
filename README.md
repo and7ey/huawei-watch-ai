@@ -14,6 +14,12 @@
       └──────── голос ← SCO ← демон (adb shell) ────┘
 ```
 
+## Как выглядит
+
+| Светлая тема | Тёмная тема | Алиса |
+|---|---|---|
+| ![light](docs/screenshots/main-light.png) | ![dark](docs/screenshots/main-dark.png) | ![alice](docs/screenshots/alice-light.png) |
+
 ## Два варианта
 
 | | Что нужно | Голос |
