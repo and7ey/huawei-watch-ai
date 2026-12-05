@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -22,6 +23,7 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private TextView status;
     private EditText keyField;
+    private LinearLayout keySection;
     private CheckBox voiceEnabled;
     private RadioGroup llmGroup;
     private RadioGroup voiceGroup;
@@ -65,14 +67,12 @@ public class MainActivity extends Activity {
 
         TextView keyLabel = new TextView(this);
         keyLabel.setText("Ключ DeepSeek (platform.deepseek.com → API keys):");
-        root.addView(keyLabel);
 
         keyField = new EditText(this);
         keyField.setHint("sk-...");
         keyField.setSingleLine(true);
         keyField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         keyField.setText(Prefs.deepseek(this));
-        root.addView(keyField);
 
         Button saveKey = new Button(this);
         saveKey.setText("Сохранить ключ");
@@ -80,7 +80,14 @@ public class MainActivity extends Activity {
             Prefs.setDeepseek(this, keyField.getText().toString());
             updateStatus();
         });
-        root.addView(saveKey);
+
+        // DeepSeek-only block: hidden when Alice is the selected brain.
+        keySection = new LinearLayout(this);
+        keySection.setOrientation(LinearLayout.VERTICAL);
+        keySection.addView(keyLabel);
+        keySection.addView(keyField);
+        keySection.addView(saveKey);
+        root.addView(keySection);
 
         // ---------------------------------------------------------- Alice login
         root.addView(section("Аккаунт Яндекса (для Алисы)"));
@@ -170,6 +177,10 @@ public class MainActivity extends Activity {
     }
 
     private void updateStatus() {
+        if (keySection != null) {
+            keySection.setVisibility("alice".equals(Prefs.llm(this))
+                    ? View.GONE : View.VISIBLE);
+        }
         status.setText("Мозг: " + ("alice".equals(Prefs.llm(this)) ? "Алиса" : "DeepSeek")
                 + " · голос: " + (Prefs.voiceEnabled(this)
                 ? ("alice".equals(Prefs.voiceProvider(this)) ? "Алиса" : "наш") : "выкл")

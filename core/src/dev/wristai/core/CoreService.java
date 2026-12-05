@@ -72,7 +72,7 @@ public class CoreService extends Service {
                 Log.i(TAG, "ready");
             } catch (Throwable t) {
                 Log.e(TAG, "init failed", t);
-                update("ошибка модели: " + t);
+                update("ошибка инициализации");
             }
         }, "wristai-init").start();
     }
@@ -214,14 +214,12 @@ public class CoreService extends Service {
             if (asr.isEmpty()) {
                 return;
             }
-            update("вопрос: " + asr);
             String reply = Llm.ask(this, asr);
             Log.i(TAG, "answer: " + reply);
             Injector.inject(this, asr, reply);
             // Huawei's own session can still end with "timeout" and overwrite
             // the line, so put our answer back a couple of times.
             reinject(asr, reply);
-            update("ответ: " + reply);
             if (Prefs.voiceEnabled(this)) {
                 tts.speak(this, reply);
             } else {
@@ -230,7 +228,7 @@ public class CoreService extends Service {
         } catch (Throwable t) {
             Log.e(TAG, "answer failed", t);
             String message = "Не удалось получить ответ: " + t.getMessage();
-            update(message);
+            update("ошибка ответа");
             // Never leave the watch with an empty/suppressed answer.
             Injector.inject(this, asr, message);
         }
@@ -277,7 +275,7 @@ public class CoreService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL, "WristAI", NotificationManager.IMPORTANCE_LOW);
+                    CHANNEL, "WristAI", NotificationManager.IMPORTANCE_MIN);
             nm.createNotificationChannel(ch);
         }
         return new Notification.Builder(this, CHANNEL)
@@ -285,6 +283,8 @@ public class CoreService extends Service {
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setOngoing(true)
+                .setShowWhen(false)
+                .setOnlyAlertOnce(true)
                 .build();
     }
 
