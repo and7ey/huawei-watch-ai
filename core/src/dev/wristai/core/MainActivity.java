@@ -20,6 +20,8 @@ import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -75,6 +77,18 @@ public class MainActivity extends Activity {
     private TextView assistantButton;
     private TextView daemonText;
     private ImageButton eyeButton;
+    private final Handler statusHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean daemonOnline;
+    private volatile boolean daemonKnown;
+    private volatile boolean daemonChecking;
+
+    private final Runnable statusPoll = new Runnable() {
+        @Override
+        public void run() {
+            refreshDaemonStatus();
+            statusHandler.postDelayed(this, 4000);
+        }
+    };
     private boolean keyVisible;
 
     @Override
@@ -138,7 +152,8 @@ public class MainActivity extends Activity {
         CoreService.start(this);
         updateAll();
         // The service starts asynchronously; refresh once it is alive.
-        assistantButton.postDelayed(this::updateAssistant, 800);
+        assistantButton.postDelayed(this::updateAssistant, 400);
+        refreshDaemonStatus();
     }
 
     @Override
@@ -147,13 +162,21 @@ public class MainActivity extends Activity {
         if (assistantButton != null) {
             updateAll();
         }
+        statusHandler.removeCallbacks(statusPoll);
+        statusHandler.post(statusPoll);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        statusHandler.removeCallbacks(statusPoll);
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && assistantButton != null) {
-            assistantButton.postDelayed(this::updateAssistant, 300);
+        if (hasFocus) {
+            refreshDaemonStatus();
         }
     }
 
@@ -453,6 +476,7 @@ public class MainActivity extends Activity {
                 requestPermissions();
                 CoreService.start(this);
                 assistantButton.postDelayed(this::updateAssistant, 350);
+                refreshDaemonStatus();
             }
         });
         card.addView(assistantButton);
@@ -463,9 +487,16 @@ public class MainActivity extends Activity {
         boolean running = CoreService.isRunning();
         assistantStatus.set(running ? "Ассистент работает" : "Ассистент остановлен",
                 running ? green : textSecondary);
-        daemonText.setText(HelperPlayer.available()
-                ? "Демон запущен — голос доступен"
-                : "Демон не найден — ответы только текстом");
+        if (!daemonKnown) {
+            daemonText.setText("Проверяю демон…");
+            daemonText.setTextColor(textSecondary);
+        } else if (daemonOnline) {
+            daemonText.setText("Демон подключён — голос доступен");
+            daemonText.setTextColor(green);
+        } else {
+            daemonText.setText("Демон не найден — ответы только текстом");
+            daemonText.setTextColor(textSecondary);
+        }
         if (running) {
             assistantButton.setText("Остановить");
             assistantButton.setTextColor(red);
@@ -475,6 +506,23 @@ public class MainActivity extends Activity {
             assistantButton.setTextColor(onAccent);
             assistantButton.setBackground(ripple(rippleColor, rounded(accent, dp(16))));
         }
+    }
+
+    /** PING the privileged daemon off the UI thread and refresh the card. */
+    private void refreshDaemonStatus() {
+        if (daemonChecking) {
+            return;
+        }
+        daemonChecking = true;
+        new Thread(() -> {
+            boolean online = HelperPlayer.available();
+            runOnUiThread(() -> {
+                daemonChecking = false;
+                daemonOnline = online;
+                daemonKnown = true;
+                updateAssistant();
+            });
+        }, "daemon-check").start();
     }
 
     // ------------------------------------------------------------------- update
