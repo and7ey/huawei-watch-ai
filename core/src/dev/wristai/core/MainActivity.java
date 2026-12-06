@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
     private Status assistantStatus;
     private TextView aliceAction;
     private TextView assistantButton;
-    private TextView daemonText;
+    private Status daemonStatus;
     private ImageButton eyeButton;
     private final Handler statusHandler = new Handler(Looper.getMainLooper());
     private volatile boolean daemonOnline;
@@ -449,6 +449,10 @@ public class MainActivity extends Activity {
         boolean enabled = Prefs.voiceEnabled(this);
         voiceSelector.setAlpha(enabled ? 1f : 0.45f);
         setEnabled(voiceSelector, enabled);
+        updateAssistant();
+        if (enabled) {
+            refreshDaemonStatus();
+        }
     }
 
     // ---------------------------------------------------------------- assistant
@@ -460,10 +464,6 @@ public class MainActivity extends Activity {
         card.addView(sectionTitle("Ассистент"));
         assistantStatus = new Status();
         card.addView(assistantStatus.view);
-
-        daemonText = text("", 12, textSecondary, false);
-        daemonText.setPadding(0, dp(4), 0, dp(10));
-        card.addView(daemonText);
 
         assistantButton = button("Запустить", true);
         assistantButton.setMinHeight(dp(52));
@@ -480,22 +480,30 @@ public class MainActivity extends Activity {
             }
         });
         card.addView(assistantButton);
+
+        // Daemon is only about voice and lives below the assistant action, so
+        // the stop button is not read as applying to it.
+        daemonStatus = new Status();
+        daemonStatus.view.setPadding(0, dp(10), 0, 0);
+        card.addView(daemonStatus.view);
         return card;
     }
 
     private void updateAssistant() {
         boolean running = CoreService.isRunning();
         assistantStatus.set(running ? "Ассистент работает" : "Ассистент остановлен",
-                running ? green : textSecondary);
-        if (!daemonKnown) {
-            daemonText.setText("Проверяю демон…");
-            daemonText.setTextColor(textSecondary);
-        } else if (daemonOnline) {
-            daemonText.setText("Демон подключён — голос доступен");
-            daemonText.setTextColor(green);
-        } else {
-            daemonText.setText("Демон не найден — ответы только текстом");
-            daemonText.setTextColor(textSecondary);
+                running ? green : red);
+
+        boolean voice = Prefs.voiceEnabled(this);
+        daemonStatus.view.setVisibility(voice ? View.VISIBLE : View.GONE);
+        if (voice) {
+            if (!daemonKnown) {
+                daemonStatus.set("Проверяю демон…", textSecondary);
+            } else if (daemonOnline) {
+                daemonStatus.set("Демон подключён — голос доступен", green);
+            } else {
+                daemonStatus.set("Демон не найден — ответы только текстом", red);
+            }
         }
         if (running) {
             assistantButton.setText("Остановить");
@@ -510,6 +518,10 @@ public class MainActivity extends Activity {
 
     /** PING the privileged daemon off the UI thread and refresh the card. */
     private void refreshDaemonStatus() {
+        if (!Prefs.voiceEnabled(this)) {
+            daemonKnown = false;
+            return;
+        }
         if (daemonChecking) {
             return;
         }
