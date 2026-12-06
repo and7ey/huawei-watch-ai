@@ -131,11 +131,35 @@ adb shell am broadcast -a dev.wristai.SUPPRESS_ON  -p com.huawei.health
 Языковой гейт: Health показывает AI Voice только для поддерживаемых языков
 (английский, испанский, французский, немецкий, итальянский, малайский,
 польский, арабский). Патч подменяет локаль процесса на `en-GB` и добавляет
-`ru` в список поддерживаемых языков. Отключить подмену локали:
+`ru` в список поддерживаемых языков. Отключить подмену локали процесса:
 
 ```sh
 adb shell settings put global wristai_locale_spoof 0
 adb shell settings put global wristai_locale_spoof 1   # вернуть
+```
+
+Health также сообщает часам язык телефона и страну для HiAi. По умолчанию
+патч отправляет часам `en-GB` (часы могут переключиться на английский — это
+цена доступа к AI Voice при русском телефоне). Управление:
+
+```sh
+# не подменять язык, синхронизировать реальный язык телефона
+adb shell settings put global wristai_watch_language ""
+
+# вернуть en-GB
+adb shell settings put global wristai_watch_language en-GB
+
+# если AI Voice всё ещё скрыт — попробовать поддерживаемую страну
+adb shell settings put global wristai_country GB
+
+# после изменения переподключить часы (Bluetooth) или перезапустить Health
+adb shell am force-stop com.huawei.health
+```
+
+Диагностика:
+
+```sh
+adb logcat -s WristAI:* | grep -E "watch language|country|locale spoof"
 ```
 
 ## Проверка, что всё работает

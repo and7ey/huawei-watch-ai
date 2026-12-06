@@ -152,6 +152,52 @@ public final class WristAiReceiver extends BroadcastReceiver {
     }
 
     /**
+     * Language that Health sends to the watch ("phone language" sync).
+     *
+     * The watch hides its AI Voice app unless the phone reports a supported
+     * language. Default en-GB; set settings global wristai_watch_language ""
+     * to disable and use the real phone language again.
+     */
+    public static String watchLanguage(Context context, String fallback) {
+        try {
+            String forced = android.provider.Settings.Global.getString(
+                    context.getContentResolver(), "wristai_watch_language");
+            if (forced == null) {
+                forced = "en-GB";
+            }
+            if (forced.isEmpty()) {
+                Log.i(TAG, "watch language real=" + fallback);
+                return fallback;
+            }
+            Log.i(TAG, "watch language " + fallback + " -> " + forced);
+            return forced;
+        } catch (Throwable t) {
+            Log.w(TAG, "watch language failed", t);
+            return fallback;
+        }
+    }
+
+    /**
+     * Country code passed to the HiAi voice kit. Empty by default; set
+     * settings global wristai_country GB to try a supported country.
+     */
+    public static String country(Context context, String fallback) {
+        try {
+            String forced = android.provider.Settings.Global.getString(
+                    context.getContentResolver(), "wristai_country");
+            if (forced == null || forced.isEmpty()) {
+                Log.i(TAG, "country real=" + fallback);
+                return fallback;
+            }
+            Log.i(TAG, "country " + fallback + " -> " + forced);
+            return forced;
+        } catch (Throwable t) {
+            Log.w(TAG, "country failed", t);
+            return fallback;
+        }
+    }
+
+    /**
      * Called from HealthApplication.attachBaseContext (primary hook) and from
      * the patched Loae.<clinit> (fallback); safe to call many times.
      */

@@ -67,7 +67,6 @@ public class CoreService extends Service {
         if (pm != null) {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wristai:core");
             wakeLock.setReferenceCounted(false);
-            wakeLock.acquire();
         }
         running = true;
         new Thread(this::serve, "wristai-server").start();
@@ -98,9 +97,6 @@ public class CoreService extends Service {
     public void onDestroy() {
         running = false;
         alive = false;
-        if (wakeLock != null) {
-            wakeLock.release();
-        }
         workers.shutdownNow();
         super.onDestroy();
     }
@@ -215,6 +211,11 @@ public class CoreService extends Service {
 
     private void answer(byte[] pcm) {
         String asr = "";
+        // Keep the CPU awake only while a phrase is being processed; holding it
+        // for the whole service lifetime is what made the phone hot.
+        if (wakeLock != null) {
+            wakeLock.acquire(4 * 60 * 1000L);
+        }
         try {
             long started = System.currentTimeMillis();
             asr = stt.transcribe(pcm);
@@ -239,6 +240,10 @@ public class CoreService extends Service {
             update("ошибка ответа");
             // Never leave the watch with an empty/suppressed answer.
             Injector.inject(this, asr, message);
+        } finally {
+            if (wakeLock != null && wakeLock.isHeld()) {
+                wakeLock.release();
+            }
         }
     }
 
